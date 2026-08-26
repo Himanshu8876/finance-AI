@@ -50,7 +50,7 @@ export const reportInsightPrompt = ({
   const categoryList = Object.entries(categories)
     .map(
       ([name, { amount, percentage }]) =>
-        `- ${name}: $${amount.toFixed(2)} (${(percentage * 100).toFixed(0)}%)`
+        `- ${name}: ₹${amount.toFixed(2)} (${(percentage * 100).toFixed(0)}%)`
     )
     .join("\n");
 
@@ -64,9 +64,9 @@ Your job is to give **exactly 3 good short insights** to the user based on their
 Each insight should reflect the actual data and sound like something a smart money coach would say based on the data — short, clear, and practical.
 
 🧾 Report for: ${periodLabel}
-- Total Income: $${totalIncome.toFixed(2)}
-- Total Expenses: $${totalExpenses.toFixed(2)}
-- Available Balance: $${availableBalance.toFixed(2)}
+- Total Income: ₹${totalIncome.toFixed(2)}
+- Total Expenses: ₹${totalExpenses.toFixed(2)}
+- Available Balance: ₹${availableBalance.toFixed(2)}
 - Savings Rate: ${savingsRate.toFixed(0)}%
 
 Top Expense Categories:
