@@ -157,7 +157,12 @@ export const transactionColumns: ColumnDef<TransactionType>[] = [
         <ArrowUpDown className="ml-2 h-4 w-4" />
       </Button>
     ),
-    cell: ({ row }) => format(row.original.date, "MMM dd, yyyy"),
+    cell: ({ row }) => {
+  console.log("Transaction Date:", row.original.date);
+  console.log("Created Date:", row.original.createdAt);
+
+  return format(new Date(row.original.date), "MMM dd, yyyy");
+},
   },
   {
     accessorKey: "paymentMethod",
