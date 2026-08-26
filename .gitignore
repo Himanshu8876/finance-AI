@@ -10,6 +10,7 @@ build/
 # Ignore environment files
 .env
 backend/.env
+backend/src/.env
 frontend/.env
 
 # Ignore logs

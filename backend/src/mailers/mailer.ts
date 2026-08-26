@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import { Env } from "../config/env.config";
 
 type Params = {
@@ -9,45 +9,48 @@ type Params = {
   from?: string;
 };
 
-const mailer_sender = `MyFinance <${Env.NODEMAILER_EMAIL}>`;
-
-const transporter = nodemailer.createTransport({
-  host: Env.NODEMAILER_HOST, 
-  port: Number(Env.NODEMAILER_PORT) || 587,
-  secure: Env.MAIL_SECURE,
-  auth: {
-    user: Env.NODEMAILER_EMAIL,
-    pass: Env.NODEMAILER_PASS, 
-  },
-});
+const resend = new Resend(Env.RESEND_API_KEY);
 
 export const sendEmail = async ({
   to,
-  from = mailer_sender,
+  from = `MyFinance <${Env.RESEND_MAILER_SENDER}>`,
   subject,
   text,
   html,
 }: Params) => {
   try {
-    console.log("📧 Starting sendMail...");
-    console.log("📧 SMTP Host:", Env.NODEMAILER_HOST);
-    console.log("📧 SMTP Port:", Env.NODEMAILER_PORT);
-    console.log("📧 SMTP Secure:", Env.MAIL_SECURE);
+    console.log("📧 Starting email through Resend...");
     console.log("📧 Sending to:", to);
 
-    const info = await transporter.sendMail({
+    const { data, error } = await resend.emails.send({
       from,
-      to: Array.isArray(to) ? to.join(",") : to,
+      to: Array.isArray(to) ? to : [to],
       subject,
       text,
       html,
     });
 
-    console.log("✅ sendMail completed:", info.messageId);
+    if (error) {
+      console.error("❌ Resend error:", error);
 
-    return { success: true, messageId: info.messageId };
+      return {
+        success: false,
+        error,
+      };
+    }
+
+    console.log("✅ Email sent successfully:", data?.id);
+
+    return {
+      success: true,
+      messageId: data?.id,
+    };
   } catch (error) {
-    console.error("❌ Error sending email:", error);
-    return { success: false, error };
+    console.error("❌ Error sending email through Resend:", error);
+
+    return {
+      success: false,
+      error,
+    };
   }
 };
