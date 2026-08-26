@@ -29,6 +29,12 @@ export const sendEmail = async ({
   html,
 }: Params) => {
   try {
+    console.log("📧 Starting sendMail...");
+    console.log("📧 SMTP Host:", Env.NODEMAILER_HOST);
+    console.log("📧 SMTP Port:", Env.NODEMAILER_PORT);
+    console.log("📧 SMTP Secure:", Env.MAIL_SECURE);
+    console.log("📧 Sending to:", to);
+
     const info = await transporter.sendMail({
       from,
       to: Array.isArray(to) ? to.join(",") : to,
@@ -37,7 +43,8 @@ export const sendEmail = async ({
       html,
     });
 
-    console.log("✅ Email sent successfully:", info.messageId);
+    console.log("✅ sendMail completed:", info.messageId);
+
     return { success: true, messageId: info.messageId };
   } catch (error) {
     console.error("❌ Error sending email:", error);
