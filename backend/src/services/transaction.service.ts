@@ -320,7 +320,12 @@ export const scanReceiptService = async (
       type: data.type,
       receiptUrl: file.path,
     };
-  } catch (error) {
-    return { error: "Reciept scanning  service unavailable" };
-  }
-};
+  }  catch (error) {
+  console.error("RECEIPT SCAN ERROR:", error);
+
+  return {
+    error: "Reciept scanning service unavailable",
+    details: error instanceof Error ? error.message : error,
+  };
+}
+}
