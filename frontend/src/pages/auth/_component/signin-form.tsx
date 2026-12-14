@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,26 +36,32 @@ const SignInForm = ({
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [login, { isLoading }] = useLoginMutation();
+  const [isProcessingLogin, setIsProcessingLogin] = useState(false);
+  const loginInProgress = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
   });
 
-  const onSubmit = (values: FormValues) => {
-    login(values)
-      .unwrap()
-      .then((data) => {
-        dispatch(setCredentials(data));
-        toast.success("Login successful");
-        setTimeout(() => {
-          navigate(PROTECTED_ROUTES.OVERVIEW);
-        }, 1000);
-      })
-      .catch((error) => {
-        console.log(error);
-        toast.error(error.data?.message || "Failed to login");
-      });
+  const onSubmit = async (values: FormValues) => {
+    if (loginInProgress.current) return;
+
+    loginInProgress.current = true;
+    setIsProcessingLogin(true);
+
+    try {
+      const data = await login(values).unwrap();
+      dispatch(setCredentials(data));
+      toast.success("Login successful");
+      navigate(PROTECTED_ROUTES.OVERVIEW);
+    } catch (error: any) {
+      console.log(error);
+      toast.error(error.data?.message || "Failed to login");
+    } finally {
+      loginInProgress.current = false;
+      setIsProcessingLogin(false);
+    }
   };
 
   return (
@@ -124,9 +130,11 @@ const SignInForm = ({
           />
 
           {/* Submit Button */}
-          <Button disabled={isLoading} type="submit" className="w-full">
-            {isLoading && <Loader className="h-4 w-4 animate-spin mr-2" />}
-            Login
+          <Button disabled={isLoading || isProcessingLogin} type="submit" className="w-full">
+            {(isLoading || isProcessingLogin) && (
+              <Loader className="h-4 w-4 animate-spin mr-2" />
+            )}
+            {isLoading || isProcessingLogin ? "Logging in..." : "Login"}
           </Button>
 
           {/* Divider */}
