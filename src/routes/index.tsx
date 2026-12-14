@@ -9,10 +9,15 @@ import AuthRoute from "./authRoute";
 import ProtectedRoute from "./protectedRoute";
 import useAuthExpiration from "@/hooks/use-auth-expiration";
 
-function AppRoutes() {
+function AuthExpirationMonitor() {
   useAuthExpiration();
+  return null;
+}
+
+function AppRoutes() {
   return (
     <BrowserRouter>
+      <AuthExpirationMonitor />
       <Routes>
         <Route path="/" element={<AuthRoute />}>
           <Route element={<BaseLayout />}>
