@@ -63,7 +63,13 @@ app.use(`${BASE_PATH}/transaction`,passportAuthenticateJwt,transactionRoutes);
 app.use(`${BASE_PATH}/report`,passportAuthenticateJwt,reportRoutes);
 app.use(`${BASE_PATH}/analytics`,passportAuthenticateJwt,analyticsRoutes);
 app.use(errorHandler)
-
+app.get("/health", (_req, res) => {
+  res.status(200).json({
+    status: "ok",
+    service: "finance-ai-backend",
+    timestamp: new Date().toISOString(),
+  });
+});
 app.listen(Env.PORT, async () => {
   
   await connctDatabase();
@@ -76,4 +82,3 @@ app.listen(Env.PORT, async () => {
 
 
 
-// cdfvdfvdxvxdvxcvxcvxcvxcvxcvxcvxfgdfbgdfhbv xvx
