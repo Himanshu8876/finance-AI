@@ -4,7 +4,9 @@
   "main": "index.js",
   "scripts": {
     "dev": "ts-node-dev --files src/index.ts",
-    "build": "tsc && cp ./package.json ./dist",
+    "build": "tsc && node -e \"require('fs').copyFileSync('./package.json', './dist/package.json')\"",
+    "daily-run": "ts-node --files src/dailyRun.ts",
+    "test:recurring": "node -r ts-node/register/transpile-only --test test/recurring-transactions.test.cjs",
     "start": "node dist/index.js"
   },
   "keywords": [],
@@ -22,6 +24,7 @@
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "google-auth-library": "^10.4.1",
+    "googleapis": "^191.0.0",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.14.1",

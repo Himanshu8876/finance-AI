@@ -18,6 +18,7 @@ import transactionRoutes from "./routes/transaction.route";
 import { initializeCrons } from "./cron";
 import reportRoutes from "./routes/report.route";
 import analyticsRoutes from "./routes/analytics.route";
+import emailRoutes from "./routes/email.route";
 const app = express();
 const BASE_PATH = Env.BASE_PATH;
 dotenv.config();
@@ -62,6 +63,7 @@ app.use(`${BASE_PATH}/user`,passportAuthenticateJwt,userRoutes);
 app.use(`${BASE_PATH}/transaction`,passportAuthenticateJwt,transactionRoutes);
 app.use(`${BASE_PATH}/report`,passportAuthenticateJwt,reportRoutes);
 app.use(`${BASE_PATH}/analytics`,passportAuthenticateJwt,analyticsRoutes);
+app.use(`${BASE_PATH}/email`, emailRoutes);
 app.use(errorHandler)
 app.get("/health", (_req, res) => {
   res.status(200).json({

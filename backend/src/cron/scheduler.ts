@@ -1,14 +1,21 @@
 import cron from "node-cron";
-import { processRecurringTransactions } from "./jobs/transactions.job";
+import { runRecurringTransactionsWithLock } from "./recurring-transactions-lock";
 
-const scheduleJob = (name: string, time: string, job: Function) => {
+type JobResult = { status: "completed" | "skipped" };
 
+const scheduleJob = (
+  name: string,
+  time: string,
+  job: () => Promise<JobResult>
+) => {
   return cron.schedule(
     time,
     async () => {
       try {
-        await job();
-        console.log(`${name} completed`);
+        const result = await job();
+        console.log(
+          result.status === "skipped" ? `${name} skipped` : `${name} completed`
+        );
       } catch (error) {
         console.log(`${name} failed`, error);
       }
@@ -22,7 +29,8 @@ const scheduleJob = (name: string, time: string, job: Function) => {
 
 export const startJobs = () => {
   return [
-    scheduleJob("Transactions", "5 0 * * *", processRecurringTransactions),
-
+    scheduleJob("Transactions", "5 0 * * *", () =>
+      runRecurringTransactionsWithLock("scheduler")
+    ),
   ];
 };

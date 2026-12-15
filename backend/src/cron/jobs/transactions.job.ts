@@ -1,8 +1,101 @@
 import mongoose from "mongoose";
+import type { ClientSession } from "mongoose";
 import TransactionModel from "../../models/transaction.model";
 import { calculateNextOccurrence } from "../../utils/helper";
+import {
+  RecurringTransactionLeaseLostError,
+  type RecurringTransactionLease,
+} from "../recurring-transaction-lease";
 
-export const processRecurringTransactions = async () => {
+type RecurringSourceFilter<Id> = {
+  _id: Id;
+  nextRecurringDate: Date;
+  isRecurring: true;
+};
+
+type RecurringSourceUpdate = {
+  $set: {
+    nextRecurringDate: Date;
+    lastProcessed: Date;
+  };
+};
+
+type OccurrencePersistence<Occurrence, Id> = {
+  createOccurrence: (
+    occurrence: Occurrence,
+    session: ClientSession
+  ) => Promise<unknown>;
+  updateSource: (
+    filter: RecurringSourceFilter<Id>,
+    update: RecurringSourceUpdate,
+    session: ClientSession
+  ) => Promise<{ matchedCount: number; modifiedCount: number }>;
+};
+
+export class StaleRecurringTransactionError extends Error {
+  constructor() {
+    super("Recurring transaction changed before its occurrence could be applied.");
+    this.name = "StaleRecurringTransactionError";
+  }
+}
+
+export const buildRecurringSourceFilter = <Id>(
+  id: Id,
+  expectedNextDate: Date
+): RecurringSourceFilter<Id> => ({
+  _id: id,
+  nextRecurringDate: expectedNextDate,
+  isRecurring: true,
+});
+
+export const applyRecurringOccurrence = async <Occurrence, Id>({
+  occurrence,
+  sourceFilter,
+  sourceUpdate,
+  session,
+  lease,
+  persistence,
+}: {
+  occurrence: Occurrence;
+  sourceFilter: RecurringSourceFilter<Id>;
+  sourceUpdate: RecurringSourceUpdate;
+  session: ClientSession;
+  lease: RecurringTransactionLease;
+  persistence: OccurrencePersistence<Occurrence, Id>;
+}) => {
+  await lease.assertOwned(session);
+  await persistence.createOccurrence(occurrence, session);
+
+  const updated = await persistence.updateSource(
+    sourceFilter,
+    sourceUpdate,
+    session
+  );
+  if (updated.matchedCount !== 1 || updated.modifiedCount !== 1) {
+    throw new StaleRecurringTransactionError();
+  }
+
+  await lease.assertOwned(session);
+};
+
+export const runRecurringOccurrenceTransaction = async <Occurrence, Id>(
+  input: {
+    occurrence: Occurrence;
+    sourceFilter: RecurringSourceFilter<Id>;
+    sourceUpdate: RecurringSourceUpdate;
+    session: ClientSession;
+    lease: RecurringTransactionLease;
+    persistence: OccurrencePersistence<Occurrence, Id>;
+  }
+) =>
+  input.session.withTransaction(
+    () => applyRecurringOccurrence(input),
+    { maxCommitTimeMS: 20000 }
+  );
+
+export const processRecurringTransactions = async (
+  lease: RecurringTransactionLease
+) => {
   const now = new Date();
   let processedCount = 0;
   let failedCount = 0;
@@ -16,52 +109,57 @@ export const processRecurringTransactions = async () => {
     console.log("Starting recurring proccess");
 
     for await (const tx of transactionCursor) {
+      const expectedNextDate = tx.nextRecurringDate!;
       const nextDate = calculateNextOccurrence(
-        tx.nextRecurringDate!,
+        expectedNextDate,
         tx.recurringInterval!
       );
 
       const session = await mongoose.startSession();
       try {
-        await session.withTransaction(
-          async () => {
-            // console.log(tx, "transaction");
-            await TransactionModel.create(
-              [
-                {
-                  ...tx.toObject(),
-                  _id: new mongoose.Types.ObjectId(),
-                  title: `Recurring - ${tx.title}`,
-                  date: tx.nextRecurringDate,
-                  isRecurring: false,
-                  nextRecurringDate: null,
-                  recurringInterval: null,
-                  lastProcessed: null,
-                  createdAt: undefined,
-                  updatedAt: undefined,
-                },
-              ],
-              { session }
-            );
+        const occurrence = {
+          ...tx.toObject(),
+          _id: new mongoose.Types.ObjectId(),
+          title: `Recurring - ${tx.title}`,
+          date: expectedNextDate,
+          isRecurring: false,
+          nextRecurringDate: null,
+          recurringInterval: null,
+          lastProcessed: null,
+          createdAt: undefined,
+          updatedAt: undefined,
+        };
 
-            await TransactionModel.updateOne(
-              { _id: tx._id },
-              {
-                $set: {
-                  nextRecurringDate: nextDate,
-                  lastProcessed: now,
-                },
-              },
-              { session }
-            );
+        await runRecurringOccurrenceTransaction({
+          occurrence,
+          sourceFilter: buildRecurringSourceFilter(
+            tx._id,
+            expectedNextDate
+          ),
+          sourceUpdate: {
+            $set: {
+              nextRecurringDate: nextDate,
+              lastProcessed: now,
+            },
           },
-          {
-            maxCommitTimeMS: 20000,
-          }
-        );
+          session,
+          lease,
+          persistence: {
+            createOccurrence: async (document, transactionSession) => {
+              await TransactionModel.create([document], {
+                session: transactionSession,
+              });
+            },
+            updateSource: (filter, update, transactionSession) =>
+              TransactionModel.updateOne(filter, update, {
+                session: transactionSession,
+              }),
+          },
+        });
 
         processedCount++;
-      } catch (error: any) {
+      } catch (error) {
+        if (error instanceof RecurringTransactionLeaseLostError) throw error;
         failedCount++;
         console.log(`Failed reccurring tx: ${tx._id}`, error);
       } finally {
@@ -77,12 +175,13 @@ export const processRecurringTransactions = async () => {
       processedCount,
       failedCount,
     };
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof RecurringTransactionLeaseLostError) throw error;
     console.error("Error occur processing transaction", error);
 
     return {
       success: false,
-      error: error?.message,
+      error: error instanceof Error ? error.message : "Unknown error",
     };
   }
 };
