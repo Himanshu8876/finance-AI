@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { OAuth2Client } from "google-auth-library";
 import UserModel from "../models/user.model";
-import { signJwtToken } from "../utils/jwt";
+import { signJwtToken, signRefreshToken } from "../utils/jwt";
 import { Env } from "../config/env.config";
 import { sendWelcomeEmail } from "../mailers/Welcomemail.mailer";
 
@@ -50,7 +50,24 @@ export const googleAuthController = async (req: Request, res: Response) => {
     }
 
     // ✅ Create JWT for your app
+    user.refreshTokenVersion += 1;
+    await user.save();
+
     const { token, expiresAt } = signJwtToken({ userId: user.id });
+    const { token: refreshToken, expiresAt: refreshExpiresAt } =
+      signRefreshToken({
+        userId: user.id,
+        tokenVersion: user.refreshTokenVersion,
+      });
+
+    const isProduction = Env.NODE_ENV === "production";
+    res.cookie("finance_refresh_token", refreshToken, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
+      path: "/api/auth",
+      expires: new Date(refreshExpiresAt),
+    });
 
     return res.status(200).json({
       message: isNewUser

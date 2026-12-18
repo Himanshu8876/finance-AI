@@ -65,6 +65,9 @@ export const loginService = async (body: LoginSchemaType) => {
   if (!isPasswordValid)
     throw new UnauthorizedException("Invalid email/password");
 
+  user.refreshTokenVersion += 1;
+  await user.save();
+
   const { token, expiresAt } = signJwtToken({ userId: user.id });
 
   const reportSetting = await ReportSettingModel.findOne(

@@ -7,6 +7,7 @@ export interface UserDocument extends Document {
   password?: string;
   provider: "local" | "google";
   profilePicture: string | null;
+  refreshTokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
   comparePassword: (password: string) => Promise<boolean>;
@@ -36,6 +37,10 @@ const userSchema = new Schema<UserDocument>(
     profilePicture: {
       type: String,
       default: null,
+    },
+    refreshTokenVersion: {
+      type: Number,
+      default: 0,
     },
     password: {
       type: String,

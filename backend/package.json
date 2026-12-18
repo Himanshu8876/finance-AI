@@ -7,6 +7,7 @@
     "build": "tsc && node -e \"require('fs').copyFileSync('./package.json', './dist/package.json')\"",
     "daily-run": "ts-node --files src/dailyRun.ts",
     "test:recurring": "node -r ts-node/register/transpile-only --test test/recurring-transactions.test.cjs",
+    "test:auth": "node -r ts-node/register/transpile-only --test test/auth-tokens.test.cjs",
     "start": "node dist/index.js"
   },
   "keywords": [],

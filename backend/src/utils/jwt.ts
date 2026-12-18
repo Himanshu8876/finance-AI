@@ -8,6 +8,11 @@ export type AccessTokenPayload = {
   userId: string;
 };
 
+export type RefreshTokenPayload = {
+  userId: string;
+  tokenVersion: number;
+};
+
 type SignOptsAndSecret = SignOptions & {
   secret: string;
   expiresIn?: TimeString | number;
@@ -44,3 +49,21 @@ export const signJwtToken = (
     expiresAt,
   };
 };
+
+export const signRefreshToken = (payload: RefreshTokenPayload) => {
+  const token = jwt.sign(payload, Env.JWT_REFRESH_SECRET, {
+    ...defaults,
+    expiresIn: Env.JWT_REFRESH_EXPIRES_IN as TimeString,
+  });
+
+  return {
+    token,
+    expiresAt: (jwt.decode(token) as JwtPayload)?.exp! * 1000,
+  };
+};
+
+export const verifyRefreshToken = (token: string) =>
+  jwt.verify(token, Env.JWT_REFRESH_SECRET, {
+    audience: ["user"],
+    algorithms: ["HS256"],
+  }) as RefreshTokenPayload;
