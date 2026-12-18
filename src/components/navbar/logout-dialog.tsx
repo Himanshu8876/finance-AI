@@ -7,6 +7,7 @@ import { useAppDispatch } from "@/app/hook";
 import { logout } from "@/features/auth/authSlice";
 import { useNavigate } from "react-router-dom";
 import { AUTH_ROUTES } from "@/routes/common/routePath";
+import { useLogoutMutation } from "@/features/auth/authAPI";
 
 interface LogoutDialogProps {
     isOpen: boolean;
@@ -17,10 +18,12 @@ const LogoutDialog = ({ isOpen, setIsOpen }: LogoutDialogProps) => {
     const [isPending, startTransition] = useTransition();
     const dispatch = useAppDispatch();
     const navigate = useNavigate();
+    const [logoutRequest] = useLogoutMutation();
 
     const handleLogout = () => {
       startTransition(() => {
         setIsOpen(false);
+        void logoutRequest(undefined);
         dispatch(logout());
         navigate(AUTH_ROUTES.SIGN_IN);
       });
