@@ -1,6 +1,8 @@
+
 import { randomUUID } from "crypto";
 import mongoose from "mongoose";
 import { processRecurringTransactions } from "./jobs/transactions.job";
+import { dispatchPendingRecurringDigests } from "../services/recurring-digest.service";
 import {
   RecurringTransactionLeaseLostError,
   type RecurringTransactionLease,
@@ -41,20 +43,27 @@ export interface RecurringTransactionLockStore {
     now: Date,
     leaseMs: number
   ): Promise<LockClaim>;
+
   renew(
     lease: LockLeaseIdentity,
     session: import("mongoose").ClientSession,
     now: Date,
     leaseMs: number
   ): Promise<boolean>;
+
   complete(
     lease: LockLeaseIdentity,
     now: Date
   ): Promise<boolean>;
-  fail(lease: LockLeaseIdentity, now: Date): Promise<boolean>;
+
+  fail(
+    lease: LockLeaseIdentity,
+    now: Date
+  ): Promise<boolean>;
 }
 
-export const getUtcRunDate = (date: Date) => date.toISOString().slice(0, 10);
+export const getUtcRunDate = (date: Date) =>
+  date.toISOString().slice(0, 10);
 
 const isDuplicateKeyError = (error: unknown) =>
   typeof error === "object" &&
@@ -64,11 +73,13 @@ const isDuplicateKeyError = (error: unknown) =>
 
 const isWriteConflict = (error: unknown) => {
   if (!error || typeof error !== "object") return false;
+
   const candidate = error as {
     code?: number;
     codeName?: string;
     hasErrorLabel?: (label: string) => boolean;
   };
+
   return (
     candidate.code === 112 ||
     candidate.codeName === "WriteConflict" ||
@@ -82,7 +93,9 @@ const pause = (milliseconds: number) =>
 const mongoLockStore: RecurringTransactionLockStore = {
   async acquire(runDate, owner, now, leaseMs) {
     if (mongoose.connection.readyState !== 1) {
-      throw new Error("MongoDB must be connected before claiming the recurring transaction lock.");
+      throw new Error(
+        "MongoDB must be connected before claiming the recurring transaction lock."
+      );
     }
 
     const locks =
@@ -95,6 +108,7 @@ const mongoLockStore: RecurringTransactionLockStore = {
 
       if (current) {
         const lastCompletedRunDate = current.lastCompletedRunDate;
+
         if (
           current.status === "completed" &&
           typeof lastCompletedRunDate === "string" &&
@@ -112,6 +126,7 @@ const mongoLockStore: RecurringTransactionLockStore = {
         }
 
         const fencingToken = current.fencingToken || 0;
+
         const filter: Record<string, unknown> = {
           _id: RECURRING_TRANSACTION_LOCK_ID,
           fencingToken,
@@ -143,11 +158,18 @@ const mongoLockStore: RecurringTransactionLockStore = {
               updatedAt: now,
             },
             $inc: { fencingToken: 1, attempts: 1 },
-            $unset: { completedAt: "", failedAt: "", failureCode: "" },
+            $unset: {
+              completedAt: "",
+              failedAt: "",
+              failureCode: "",
+            },
           });
 
           if (claimed.matchedCount === 1) {
-            return { status: "acquired", fencingToken: fencingToken + 1 };
+            return {
+              status: "acquired",
+              fencingToken: fencingToken + 1,
+            };
           }
         } catch (error) {
           if (!isWriteConflict(error)) throw error;
@@ -171,9 +193,12 @@ const mongoLockStore: RecurringTransactionLockStore = {
           createdAt: now,
           updatedAt: now,
         });
+
         return { status: "acquired", fencingToken: 1 };
       } catch (error) {
-        if (!isDuplicateKeyError(error) && !isWriteConflict(error)) throw error;
+        if (!isDuplicateKeyError(error) && !isWriteConflict(error)) {
+          throw error;
+        }
       }
 
       await pause(100 * (retry + 1));
@@ -260,6 +285,7 @@ const mongoLockStore: RecurringTransactionLockStore = {
 };
 
 type RunSource = "daily-run" | "scheduler";
+
 type JobResult = {
   success: boolean;
   processedCount?: number;
@@ -269,6 +295,7 @@ type JobResult = {
 type RunnerOptions = {
   store?: RecurringTransactionLockStore;
   executeJob?: (lease: RecurringTransactionLease) => Promise<JobResult>;
+  dispatchDigests?: () => Promise<unknown>;
   now?: () => Date;
   sleep?: (milliseconds: number) => Promise<void>;
 };
@@ -278,10 +305,17 @@ export const runRecurringTransactionsWithLock = async (
   options: RunnerOptions = {}
 ) => {
   const store = options.store || mongoLockStore;
+
   const executeJob =
     options.executeJob || processRecurringTransactions;
+
+  const dispatchDigests =
+    options.dispatchDigests ??
+    (options.executeJob ? undefined : dispatchPendingRecurringDigests);
+
   const now = options.now || (() => new Date());
   const sleep = options.sleep || pause;
+
   const runDate = getUtcRunDate(now());
   const owner = randomUUID();
   const logPrefix = `[${source}]`;
@@ -298,6 +332,7 @@ export const runRecurringTransactionsWithLock = async (
       console.log(
         `${logPrefix} Skipped recurring transactions for ${runDate} UTC; lock status is ${claim.status}.`
       );
+
       return {
         status: "skipped" as const,
         runDate,
@@ -310,6 +345,7 @@ export const runRecurringTransactionsWithLock = async (
       fencingToken: claim.fencingToken,
       runDate,
     };
+
     const lease: RecurringTransactionLease = {
       assertOwned: async (session) => {
         const renewed = await store.renew(
@@ -318,7 +354,10 @@ export const runRecurringTransactionsWithLock = async (
           now(),
           RECURRING_TRANSACTION_LEASE_MS
         );
-        if (!renewed) throw new RecurringTransactionLeaseLostError();
+
+        if (!renewed) {
+          throw new RecurringTransactionLeaseLostError();
+        }
       },
     };
 
@@ -328,19 +367,39 @@ export const runRecurringTransactionsWithLock = async (
 
     try {
       const result = await executeJob(lease);
+
       if (!result.success || (result.failedCount ?? 0) > 0) {
         throw new Error(
           `Recurring transaction job reported ${result.failedCount ?? 0} failed item(s).`
         );
       }
 
+      // Complete the recurring job before attempting email delivery.
       if (!(await store.complete(leaseIdentity, now()))) {
         throw new RecurringTransactionLeaseLostError();
+      }
+
+      // Email failures must not retry the recurring transaction job.
+      if (dispatchDigests) {
+        try {
+          const digestResult = await dispatchDigests();
+
+          console.log(
+            `${logPrefix} Recurring email digest dispatch finished.`,
+            digestResult
+          );
+        } catch (error) {
+          console.error(
+            `${logPrefix} Recurring email digest dispatch failed. Pending emails will be retried later.`,
+            error
+          );
+        }
       }
 
       console.log(
         `${logPrefix} Completed recurring transactions for ${runDate} UTC; processed ${result.processedCount ?? 0}.`
       );
+
       return {
         status: "completed" as const,
         runDate,
@@ -351,6 +410,7 @@ export const runRecurringTransactionsWithLock = async (
         console.error(
           `${logPrefix} Stopped recurring transactions after losing lock ownership.`
         );
+
         throw error;
       }
 
@@ -358,12 +418,14 @@ export const runRecurringTransactionsWithLock = async (
         console.error(
           `${logPrefix} Stopped recurring transactions because the lock is no longer owned.`
         );
+
         throw new RecurringTransactionLeaseLostError();
       }
 
       console.error(
         `${logPrefix} Failed recurring transactions for ${runDate} UTC (attempt ${attempt}/${MAX_ATTEMPTS}).`
       );
+
       if (attempt === MAX_ATTEMPTS) {
         throw new Error(
           `Recurring transaction job failed after ${MAX_ATTEMPTS} attempts.`
@@ -371,9 +433,11 @@ export const runRecurringTransactionsWithLock = async (
       }
 
       const retryDelayMs = attempt * 10_000;
+
       console.log(
         `${logPrefix} Retrying recurring transactions in ${retryDelayMs / 1000} seconds.`
       );
+
       await sleep(retryDelayMs);
     }
   }

@@ -8,6 +8,8 @@
     "daily-run": "ts-node --files src/dailyRun.ts",
     "test:recurring": "node -r ts-node/register/transpile-only --test test/recurring-transactions.test.cjs",
     "test:auth": "node -r ts-node/register/transpile-only --test test/auth-tokens.test.cjs",
+    "test:recurring-digest": "node -r ts-node/register/transpile-only --test test/recurring-digest.test.cjs",
+    "test:recurring-digest-mongo": "node -r ts-node/register/transpile-only --test test/recurring-digest-mongo.test.cjs",
     "start": "node dist/index.js"
   },
   "keywords": [],
@@ -49,6 +51,7 @@
     "@types/nodemailer": "^7.0.3",
     "@types/passport": "^1.0.17",
     "@types/passport-jwt": "^4.0.1",
+    "mongodb-memory-server": "^12.1.0",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3"
   }

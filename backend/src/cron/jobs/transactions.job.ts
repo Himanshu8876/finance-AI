@@ -1,6 +1,8 @@
+
 import mongoose from "mongoose";
 import type { ClientSession } from "mongoose";
 import TransactionModel from "../../models/transaction.model";
+import RecurringEmailOutbox from "../../models/recurring-email-outbox.model";
 import { calculateNextOccurrence } from "../../utils/helper";
 import {
   RecurringTransactionLeaseLostError,
@@ -34,7 +36,9 @@ type OccurrencePersistence<Occurrence, Id> = {
 
 export class StaleRecurringTransactionError extends Error {
   constructor() {
-    super("Recurring transaction changed before its occurrence could be applied.");
+    super(
+      "Recurring transaction changed before its occurrence could be applied."
+    );
     this.name = "StaleRecurringTransactionError";
   }
 }
@@ -71,6 +75,7 @@ export const applyRecurringOccurrence = async <Occurrence, Id>({
     sourceUpdate,
     session
   );
+
   if (updated.matchedCount !== 1 || updated.modifiedCount !== 1) {
     throw new StaleRecurringTransactionError();
   }
@@ -97,6 +102,8 @@ export const processRecurringTransactions = async (
   lease: RecurringTransactionLease
 ) => {
   const now = new Date();
+  const runDate = now.toISOString().slice(0, 10);
+
   let processedCount = 0;
   let failedCount = 0;
 
@@ -106,16 +113,18 @@ export const processRecurringTransactions = async (
       nextRecurringDate: { $lte: now },
     }).cursor();
 
-    console.log("Starting recurring proccess");
+    console.log("Starting recurring process");
 
     for await (const tx of transactionCursor) {
       const expectedNextDate = tx.nextRecurringDate!;
+
       const nextDate = calculateNextOccurrence(
         expectedNextDate,
         tx.recurringInterval!
       );
 
       const session = await mongoose.startSession();
+
       try {
         const occurrence = {
           ...tx.toObject(),
@@ -146,10 +155,36 @@ export const processRecurringTransactions = async (
           lease,
           persistence: {
             createOccurrence: async (document, transactionSession) => {
+              // 1. Create the generated transaction.
               await TransactionModel.create([document], {
                 session: transactionSession,
               });
+
+              // 2. Create its email outbox record in the same transaction.
+              await RecurringEmailOutbox.create(
+                [
+                  {
+                    userId: tx.userId,
+                    transactionId: document._id,
+                    runDate,
+                    transaction: {
+                      title: document.title,
+                      type: document.type,
+                      amount: document.amount,
+                      category: document.category,
+                      date: document.date,
+                      paymentMethod: document.paymentMethod,
+                      description: document.description,
+                    },
+                    status: "pending",
+                  },
+                ],
+                {
+                  session: transactionSession,
+                }
+              );
             },
+
             updateSource: (filter, update, transactionSession) =>
               TransactionModel.updateOne(filter, update, {
                 session: transactionSession,
@@ -159,16 +194,19 @@ export const processRecurringTransactions = async (
 
         processedCount++;
       } catch (error) {
-        if (error instanceof RecurringTransactionLeaseLostError) throw error;
+        if (error instanceof RecurringTransactionLeaseLostError) {
+          throw error;
+        }
+
         failedCount++;
-        console.log(`Failed reccurring tx: ${tx._id}`, error);
+        console.error(`Failed recurring transaction: ${tx._id}`, error);
       } finally {
         await session.endSession();
       }
     }
 
-    console.log(`✅Processed: ${processedCount} transaction`);
-    console.log(`❌ Failed: ${failedCount} transaction`);
+    console.log(`✅ Processed: ${processedCount} transactions`);
+    console.log(`❌ Failed: ${failedCount} transactions`);
 
     return {
       success: true,
@@ -176,8 +214,11 @@ export const processRecurringTransactions = async (
       failedCount,
     };
   } catch (error) {
-    if (error instanceof RecurringTransactionLeaseLostError) throw error;
-    console.error("Error occur processing transaction", error);
+    if (error instanceof RecurringTransactionLeaseLostError) {
+      throw error;
+    }
+
+    console.error("Error processing recurring transactions", error);
 
     return {
       success: false,
