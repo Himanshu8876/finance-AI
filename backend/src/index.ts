@@ -75,7 +75,7 @@ app.get("/health", (_req, res) => {
 app.listen(Env.PORT, async () => {
   
   await connctDatabase();
- // await initializeCrons();
+  await initializeCrons();
 
   console.log(`Server is running on port ${Env.PORT} in ${Env.NODE_ENV} mode`);
 });
