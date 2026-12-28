@@ -101,3 +101,22 @@ export interface BulkTransactionType {
 export interface BulkImportTransactionPayload {
   transactions: BulkTransactionType[];
 }
+
+export interface HistoryScannedTransaction {
+  title: string;
+  amount: number;
+  date: string;
+  type: _TransactionType | "";
+  category: string;
+  paymentMethod: PaymentMethodType;
+  description: string;
+  needsReview: boolean;
+  reviewReason: string;
+}
+
+export interface ScanTransactionHistoryResponse {
+  message: string;
+  data: {
+    transactions: HistoryScannedTransaction[];
+  };
+}

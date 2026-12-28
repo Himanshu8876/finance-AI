@@ -95,3 +95,71 @@ Example:
 ]
 `.trim();
 };
+
+
+export const transactionHistoryPrompt = `
+You are an expert financial transaction extraction assistant.
+
+Analyze the uploaded screenshot or image. It may contain UPI,
+bank account, credit/debit card, wallet or payment app history.
+
+Extract every clearly visible transaction.
+
+Return ONLY a valid JSON object in this format:
+
+{
+  "transactions": [
+    {
+      "title": "Merchant or transaction description",
+      "amount": 250,
+      "date": "2026-12-28",
+      "type": "EXPENSE",
+      "category": "shopping",
+      "paymentMethod": "MOBILE_PAYMENT",
+      "description": "Payment to merchant",
+      "needsReview": false,
+      "reviewReason": ""
+    }
+  ]
+}
+
+Rules:
+1. Extract all visible transactions, not just the first one.
+2. Amount must be a positive number.
+3. Date must use YYYY-MM-DD format.
+4. Type must be INCOME or EXPENSE.
+5. Use only these payment methods:
+   CARD, BANK_TRANSFER, MOBILE_PAYMENT, AUTO_DEBIT, CASH, OTHER.
+6. Identify transaction direction using clear evidence:
+   - Money received, credited, or deposited = INCOME.
+   - Money sent, debited, or paid = EXPENSE.
+7. Self-transfers must also follow the actual direction:
+   - Received into the user's account = INCOME.
+   - Sent from the user's account = EXPENSE.
+8. Flag self-transfers with needsReview=true, but preserve
+   the correctly identified direction.
+9. Never classify a transaction as income or expense based
+   only on the word "transfer".
+10. Never invent missing dates, amounts or transaction details.
+11. If a required field is unclear, use a safe placeholder and
+    explain the issue in reviewReason.
+12. Do not extract account balances as transactions.
+13. Do not extract duplicate rows from the same screenshot.
+14. Preserve the actual transaction date, not the screenshot date.
+15. If no transactions are visible, return {"transactions": []}.
+16. Return valid JSON only. No markdown or explanations.
+17. Read the month and year from the transaction history header.
+18. If a transaction says "Yesterday", resolve it using the
+    screenshot's date context. For a screenshot from December 28,
+    2026, Yesterday means December 27, 2026.
+19. If a transaction explicitly says "26 Dec", use
+    2026-12-26 when the header says December 2026.
+20. Do not use the current system year blindly.
+21. Do not assign the same date to every transaction.
+    Extract each transaction's date independently.
+22. Never change an explicitly visible year.
+23. If the screenshot date context is insufficient to resolve
+    a relative date confidently, set needsReview=true.
+24. Cross-check every extracted date against the month/year header.
+`.trim();
+

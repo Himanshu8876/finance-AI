@@ -2,7 +2,7 @@ import { Router } from "express";
 import {
   createTransactionController,getAllTransactionController,getTransactionByIdController,duplicateTransactionController,updateTransactionController,deleteTransactionController,
   bulkDeleteTransactionController,bulkTransactionController,
-  scanReceiptController
+  scanReceiptController,scanTransactionHistoryController
 } from "../controllers/transaction.controller";
 import { upload } from "../config/cloudinary.config";
 
@@ -20,6 +20,12 @@ transactionRoutes.post(
   "/scan-receipt",
   upload.single("receipt"),
   scanReceiptController
+);
+
+transactionRoutes.post(
+  "/scan-transaction-history",
+  upload.single("image"),
+  scanTransactionHistoryController
 );
 
 export default transactionRoutes;

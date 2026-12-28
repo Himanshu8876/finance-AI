@@ -1,3 +1,4 @@
+
 import { BadRequestException, NotFoundException } from "../utils/app-error";
 import { calculateNextOccurrence } from "../utils/helper";
 import axios from "axios";
@@ -9,9 +10,11 @@ import {
 import TransactionModel, {
   TransactionTypeEnum,
 } from "../models/transaction.model";
-import { genAI, genAIModel } from "../config/google-ai.config";
-import { createPartFromBase64, createUserContent } from "@google/genai";
-import { receiptPrompt } from "../utils/prompt";
+import { Env } from "../config/env.config";
+import {
+  receiptPrompt,
+  transactionHistoryPrompt,
+} from "../utils/prompt";
 
 export const createTransactionService = async (
   body: CreateTransactionType,
@@ -264,50 +267,112 @@ export const bulkTransactionService = async (
   }
 };
 
+
 export const scanReceiptService = async (
   file: Express.Multer.File | undefined
 ) => {
   if (!file) throw new BadRequestException("No file uploaded");
 
   try {
-    if (!file.path) throw new BadRequestException("failed to upload file");
-
-    console.log(file.path);
+    if (!file.path) {
+      throw new BadRequestException("Failed to upload file");
+    }
 
     const responseData = await axios.get(file.path, {
       responseType: "arraybuffer",
     });
+
     const base64String = Buffer.from(responseData.data).toString("base64");
 
-    if (!base64String) throw new BadRequestException("Could not process file");
+    if (!base64String) {
+      throw new BadRequestException("Could not process file");
+    }
 
-    const result = await genAI.models.generateContent({
-      model: genAIModel,
-      contents: [
-        createUserContent([
-          receiptPrompt,
-          createPartFromBase64(base64String, file.mimetype),
-        ]),
-      ],
-      config: {
-        temperature: 0,
-        topP: 1,
-        responseMimeType: "application/json",
-      },
-    });
+    const mimeType = file.mimetype;
 
-    const response = result.text;
-    const cleanedText = response?.replace(/```(?:json)?\n?/g, "").trim();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+      throw new BadRequestException("Unsupported receipt image format");
+    }
 
-    if (!cleanedText)
+    const response = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${Env.GROQ_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "qwen/qwen3.8-27b",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a receipt scanning assistant. Extract transaction information accurately. Return only a valid JSON object matching the requested format. Never invent missing information.",
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: receiptPrompt,
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:${mimeType};base64,${base64String}`,
+                  },
+                },
+              ],
+            },
+          ],
+          temperature: 0,
+          response_format: {
+            type: "json_object",
+          },
+        }),
+        signal: AbortSignal.timeout(60000),
+      }
+    );
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+
+      console.error(`Groq receipt API error (${response.status}):`, errorBody);
+
       return {
-        error: "Could not read reciept  content",
+        error: "Receipt scanning service unavailable",
       };
+    }
+
+    const result = await response.json();
+
+    const content = result.choices?.[0]?.message?.content;
+
+    if (!content || typeof content !== "string") {
+      return {
+        error: "Could not read receipt content",
+      };
+    }
+
+    const cleanedText = content
+      .replace(/```(?:json)?/gi, "")
+      .replace(/```/g, "")
+      .trim();
 
     const data = JSON.parse(cleanedText);
 
-    if (!data.amount || !data.date) {
-      return { error: "Reciept missing required information" };
+    if (
+      typeof data.amount !== "number" ||
+      !Number.isFinite(data.amount) ||
+      data.amount <= 0 ||
+      typeof data.date !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(data.date) ||
+      Number.isNaN(Date.parse(data.date))
+    ) {
+      return {
+        error: "Receipt missing required information",
+      };
     }
 
     return {
@@ -317,15 +382,192 @@ export const scanReceiptService = async (
       description: data.description,
       category: data.category,
       paymentMethod: data.paymentMethod,
-      type: data.type,
+      type: data.type || TransactionTypeEnum.EXPENSE,
       receiptUrl: file.path,
     };
-  }  catch (error) {
-  console.error("RECEIPT SCAN ERROR:", error);
+  } catch (error) {
+    console.error("RECEIPT SCAN ERROR:", error);
 
-  return {
-    error: "Reciept scanning service unavailable",
-    details: error instanceof Error ? error.message : error,
-  };
-}
-}
+    return {
+      error: "Receipt scanning service unavailable",
+      details: error instanceof Error ? error.message : error,
+    };
+  }
+};
+
+
+export const scanTransactionHistoryService = async (
+  file: Express.Multer.File | undefined
+) => {
+  if (!file) {
+    throw new BadRequestException("No image uploaded");
+  }
+
+  try {
+    if (!file.path) {
+      throw new BadRequestException("Failed to upload image");
+    }
+
+    const supportedFormats = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (!supportedFormats.includes(file.mimetype)) {
+      throw new BadRequestException("Unsupported image format");
+    }
+
+    const responseData = await axios.get(file.path, {
+      responseType: "arraybuffer",
+      timeout: 30000,
+    });
+
+    const base64String = Buffer.from(responseData.data).toString("base64");
+
+    if (!base64String) {
+      throw new BadRequestException("Could not process image");
+    }
+
+    const response = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${Env.GROQ_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "qwen/qwen3.8-27b",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a financial transaction extraction assistant. Extract visible transactions accurately and never invent information.",
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: transactionHistoryPrompt,
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:${file.mimetype};base64,${base64String}`,
+                  },
+                },
+              ],
+            },
+          ],
+          temperature: 0,
+          response_format: {
+            type: "json_object",
+          },
+        }),
+        signal: AbortSignal.timeout(60000),
+      }
+    );
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+
+      console.error(
+        `Groq transaction history API error (${response.status}):`,
+        errorBody
+      );
+
+      throw new Error("AI transaction extraction failed");
+    }
+
+    const result = await response.json();
+    const content = result.choices?.[0]?.message?.content;
+
+    if (!content || typeof content !== "string") {
+      throw new Error("Invalid AI response");
+    }
+
+    const parsed = JSON.parse(
+      content.replace(/```(?:json)?/gi, "").replace(/```/g, "").trim()
+    );
+
+    if (!Array.isArray(parsed.transactions)) {
+      throw new Error("Invalid transaction list returned by AI");
+    }
+
+    const validTypes = ["INCOME", "EXPENSE"];
+
+    const validPaymentMethods = [
+      "CARD",
+      "BANK_TRANSFER",
+      "MOBILE_PAYMENT",
+      "AUTO_DEBIT",
+      "CASH",
+      "OTHER",
+    ];
+
+    const transactions = parsed.transactions.map((tx: any) => {
+      const validAmount =
+        typeof tx.amount === "number" &&
+        Number.isFinite(tx.amount) &&
+        tx.amount > 0;
+
+      const validDate =
+        typeof tx.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(tx.date) &&
+        !Number.isNaN(Date.parse(`${tx.date}T00:00:00.000Z`)) &&
+        new Date(`${tx.date}T00:00:00.000Z`)
+          .toISOString()
+          .startsWith(tx.date);
+
+      const validType = validTypes.includes(tx.type);
+
+      const validPaymentMethod =
+        validPaymentMethods.includes(tx.paymentMethod);
+
+      const needsReview =
+        tx.needsReview === true ||
+        !validAmount ||
+        !validDate ||
+        !validType ||
+        !validPaymentMethod ||
+        typeof tx.title !== "string" ||
+        !tx.title.trim() ||
+        typeof tx.category !== "string" ||
+        !tx.category.trim();
+
+      return {
+        title:
+          typeof tx.title === "string" ? tx.title.trim() : "",
+        amount: validAmount ? tx.amount : 0,
+        date: validDate ? tx.date : "",
+        type: validType ? tx.type : "",
+        category:
+          typeof tx.category === "string" ? tx.category.trim() : "",
+        paymentMethod: validPaymentMethod
+          ? tx.paymentMethod
+          : "OTHER",
+        description:
+          typeof tx.description === "string" ? tx.description : "",
+        needsReview,
+        reviewReason:
+          typeof tx.reviewReason === "string"
+            ? tx.reviewReason
+            : needsReview
+              ? "Please verify the extracted transaction details."
+              : "",
+      };
+    });
+
+    return { transactions };
+  } catch (error) {
+    console.error("TRANSACTION HISTORY SCAN ERROR:", error);
+
+    throw new Error(
+      error instanceof Error
+        ? error.message
+        : "Transaction history scanning failed"
+    );
+  }
+};

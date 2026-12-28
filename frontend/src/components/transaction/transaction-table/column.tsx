@@ -158,8 +158,8 @@ export const transactionColumns: ColumnDef<TransactionType>[] = [
       </Button>
     ),
     cell: ({ row }) => {
-  console.log("Transaction Date:", row.original.date);
-  console.log("Created Date:", row.original.createdAt);
+  // console.log("Transaction Date:", row.original.date);
+  // console.log("Created Date:", row.original.createdAt);
 
   return format(new Date(row.original.date), "MMM dd, yyyy");
 },

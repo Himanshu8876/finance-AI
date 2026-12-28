@@ -8,7 +8,7 @@ import {
 import {
   createTransactionService,getAllTransactionService, getTransactionByIdService,duplicateTransactionService,updateTransactionService,deleteTransactionService,
   bulkDeleteTransactionService,bulkTransactionService,
-  scanReceiptService
+  scanReceiptService,scanTransactionHistoryService
 } from "../services/transaction.service";
 import { TransactionTypeEnum } from "../models/transaction.model";
 
@@ -147,6 +147,20 @@ export const scanReceiptController = asyncHandler(
 
     return res.status(HTTPSTATUS.OK).json({
       message: "Reciept scanned successfully",
+      data: result,
+    });
+  }
+);
+
+
+export const scanTransactionHistoryController = asyncHandler(
+  async (req: Request, res: Response) => {
+    const file = req.file;
+
+    const result = await scanTransactionHistoryService(file);
+
+    return res.status(HTTPSTATUS.OK).json({
+      message: "Transaction history scanned successfully",
       data: result,
     });
   }

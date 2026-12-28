@@ -7,6 +7,7 @@ import {
   GetAllTransactionResponse,
   GetSingleTransactionResponse,
   UpdateTransactionPayload,
+  ScanTransactionHistoryResponse
 } from "./transationType";
 
 export const transactionApi = apiClient.injectEndpoints({
@@ -27,6 +28,17 @@ export const transactionApi = apiClient.injectEndpoints({
         body: formData,
       }),
     }),
+
+scanTransactionHistory: builder.mutation<
+  ScanTransactionHistoryResponse,
+  FormData
+>({
+  query: (formData) => ({
+    url: "/transaction/scan-transaction-history",
+    method: "POST",
+    body: formData,
+  }),
+}),
 
     getAllTransactions: builder.query<
       GetAllTransactionResponse,
@@ -80,16 +92,14 @@ export const transactionApi = apiClient.injectEndpoints({
       invalidatesTags: ["transactions"],
     }),
 
-    bulkImportTransaction: builder.mutation<void, BulkImportTransactionPayload>(
-      {
-        query: (body) => ({
-          url: "/transaction/bulk-transaction",
-          method: "POST",
-          body,
-        }),
-        invalidatesTags: ["transactions"],
-      }
-    ),
+   bulkImportTransaction: builder.mutation<void, BulkImportTransactionPayload>({
+  query: (body) => ({
+    url: "/transaction/bulk-transaction",
+    method: "POST",
+    body,
+  }),
+  invalidatesTags: ["transactions", "analytics"],
+}),
 
     deleteTransaction: builder.mutation<void, string>({
       query: (id) => ({
@@ -122,4 +132,5 @@ export const {
   useBulkImportTransactionMutation,
   useDeleteTransactionMutation,
   useBulkDeleteTransactionMutation,
+  useScanTransactionHistoryMutation
 } = transactionApi;

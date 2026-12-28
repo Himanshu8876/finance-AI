@@ -98,7 +98,7 @@ const ConfirmationStep = ({
   const handleImport = () => {
     const { transactions, hasValidationErrors } =
       getAssignFieldToMappedTransactions();
-    console.log(transactions, "transactions");
+    // console.log(transactions, "transactions");
 
     if (hasErrors || hasValidationErrors) return;
 

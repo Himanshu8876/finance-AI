@@ -1,11 +1,9 @@
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import PageLayout from "@/components/page-layout";
 import AddTransactionDrawer from "@/components/transaction/add-transaction-drawer";
 import TransactionTable from "@/components/transaction/transaction-table";
 import ImportTransactionModal from "@/components/transaction/import-transaction-modal";
+import ImportTransactionImageModal from "@/components/transaction/import-transaction-image-modal";
 
 export default function Transactions() {
   return (
@@ -15,6 +13,7 @@ export default function Transactions() {
       addMarginTop
       rightAction={
         <div className="flex items-center gap-2">
+          <ImportTransactionImageModal />
           <ImportTransactionModal />
           <AddTransactionDrawer />
         </div>
