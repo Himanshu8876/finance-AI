@@ -20,6 +20,7 @@ const envConfig = () => ({
   CLOUDINARY_API_KEY: getEnv("CLOUDINARY_API_KEY"),
   CLOUDINARY_API_SECRET: getEnv("CLOUDINARY_API_SECRET"),
 
+  GROQ_API_KEY: getEnv("GROQ_API_KEY"),
   RESEND_API_KEY: process.env.RESEND_API_KEY || undefined,
   RESEND_MAILER_SENDER: getEnv(
     "RESEND_MAILER_SENDER",

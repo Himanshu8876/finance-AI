@@ -32,6 +32,7 @@ Example valid response:
 }
 `;
 
+
 export const reportInsightPrompt = ({
   totalIncome,
   totalExpenses,
@@ -50,40 +51,47 @@ export const reportInsightPrompt = ({
   const categoryList = Object.entries(categories)
     .map(
       ([name, { amount, percentage }]) =>
-        `- ${name}: ₹${amount.toFixed(2)} (${(percentage * 100).toFixed(0)}%)`
+        `- ${name}: ₹${amount.toFixed(2)} (${percentage.toFixed(0)}%)`
     )
     .join("\n");
 
-  // console.log(categoryList, "category list"); // Removed log from the return string
-
   return `
-  You are a friendly and smart financial coach, not a robot.
+You are a friendly and knowledgeable personal financial coach.
 
-Your job is to give **exactly 3 good short insights** to the user based on their data that feel like you're talking to them directly.
+Analyze the user's financial data and generate exactly 3 short, personalized and actionable financial insights.
 
-Each insight should reflect the actual data and sound like something a smart money coach would say based on the data — short, clear, and practical.
+Report Period: ${periodLabel}
 
-🧾 Report for: ${periodLabel}
+Financial Summary:
 - Total Income: ₹${totalIncome.toFixed(2)}
 - Total Expenses: ₹${totalExpenses.toFixed(2)}
 - Available Balance: ₹${availableBalance.toFixed(2)}
-- Savings Rate: ${savingsRate.toFixed(0)}%
+- Savings Rate: ${savingsRate.toFixed(1)}%
 
 Top Expense Categories:
-${categoryList}
+${categoryList || "No expense categories available."}
 
-📌 Guidelines:
-- Keep each insight to one short, realistic, personalized, natural sentence.
-- Use conversational language, correct wordings, and avoid sounding robotic or generic.
-- Include specific data (like amounts and percentages) when helpful.
-- **Always** use comma formatting for dollar amounts (e.g., $1,500.00).
-- Be encouraging if the user spent less than they earned.
-- Focus on practical, next-step advice if the balance is negative.
-- Format your response **exactly** like this:
+Guidelines:
+1. Generate exactly 3 distinct insights.
+2. Keep each insight to one short, natural and practical sentence.
+3. Use actual figures and percentages from the provided data.
+4. Identify major spending categories and suggest realistic improvements where relevant.
+5. Be encouraging when income exceeds expenses.
+6. If expenses exceed income, provide constructive advice to control spending.
+7. Never invent transactions, amounts, percentages or financial details.
+8. Avoid repeating the same observation across multiple insights.
+9. Use ₹ for all currency amounts.
+10. Ensure all calculations and observations are consistent with the supplied data.
 
-["Insight 1", "Insight 2", "Insight 3"]
+Output Requirements:
+- Return only a valid JSON array containing exactly 3 strings.
+- Do not include markdown, code fences, explanations or additional text.
 
-⚠️ Output only a **single, plain JSON array of 3 strings**. Do not use markdown tags (like \`\`\`json), explanations, or notes.
-  
-  `.trim();
+Example:
+[
+  "Your income exceeded expenses this month, leaving you with a positive balance.",
+  "Shopping accounts for a significant portion of your expenses; consider setting a monthly budget.",
+  "Try increasing your savings rate gradually by reducing unnecessary spending."
+]
+`.trim();
 };

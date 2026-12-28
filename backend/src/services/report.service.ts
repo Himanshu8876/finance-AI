@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import ReportSettingModel from "../models/report-setting.model";
 import ReportModel from "../models/report.model";
@@ -8,11 +9,9 @@ import { NotFoundException } from "../utils/app-error";
 import { calulateNextReportDate } from "../utils/helper";
 import { UpdateReportSettingType } from "../validators/report.validator";
 import { convertToDollarUnit } from "../utils/format-currency";
-import { format } from "date-fns";
-import { genAI, genAIModel } from "../config/google-ai.config";
-import { createUserContent } from "@google/genai";
 import { reportInsightPrompt } from "../utils/prompt";
 import UserModel from "../models/user.model";
+import { Env } from "../config/env.config";
 
 export const getAllReportsService = async (
   userId: string,
@@ -54,6 +53,7 @@ export const updateReportSettingService = async (
 
   // First, try to find user by ID
   let user = await UserModel.findById(userIdOrEmail);
+
   // If not found by ID, try finding by email (for Google login users)
   if (!user) {
     user = await UserModel.findOne({ email: userIdOrEmail });
@@ -80,6 +80,7 @@ export const updateReportSettingService = async (
   if (isEnabled) {
     const currentNextReportDate = existingReportSetting.nextReportDate;
     const now = new Date();
+
     if (!currentNextReportDate || currentNextReportDate <= now) {
       nextReportDate = calulateNextReportDate(
         existingReportSetting.lastSentDate
@@ -96,9 +97,8 @@ export const updateReportSettingService = async (
 
   await existingReportSetting.save();
 
-  return existingReportSetting; // optional, return updated object
+  return existingReportSetting;
 };
-
 
 export const generateReportService = async (
   userId: string,
@@ -127,7 +127,6 @@ export const generateReportService = async (
                   ],
                 },
               },
-
               totalExpenses: {
                 $sum: {
                   $cond: [
@@ -176,8 +175,9 @@ export const generateReportService = async (
   if (
     !results?.length ||
     (results[0]?.totalIncome === 0 && results[0]?.totalExpenses === 0)
-  )
+  ) {
     return null;
+  }
 
   const {
     totalIncome = 0,
@@ -192,6 +192,7 @@ export const generateReportService = async (
         percentage:
           totalExpenses > 0 ? Math.round((total / totalExpenses) * 100) : 0,
       };
+
       return acc;
     },
     {} as Record<string, { amount: number; percentage: number }>
@@ -200,7 +201,13 @@ export const generateReportService = async (
   const availableBalance = totalIncome - totalExpenses;
   const savingsRate = calculateSavingRate(totalIncome, totalExpenses);
 
-  const periodLabel = `${format(fromDate, "MMMM d")} - ${format(toDate, "d, yyyy")}`;
+  const monthNames = [
+  "January", "February", "March", "April",
+  "May", "June", "July", "August",
+  "September", "October", "November", "December",
+];
+
+const periodLabel = `${monthNames[fromDate.getUTCMonth()]} ${fromDate.getUTCDate()} - ${toDate.getUTCDate()}, ${toDate.getUTCFullYear()}`;
 
   const insights = await generateInsightsAI({
     totalIncome,
@@ -208,7 +215,7 @@ export const generateReportService = async (
     availableBalance,
     savingsRate,
     categories: byCategory,
-    periodLabel: periodLabel,
+    periodLabel,
   });
 
   return {
@@ -218,11 +225,13 @@ export const generateReportService = async (
       expenses: convertToDollarUnit(totalExpenses),
       balance: convertToDollarUnit(availableBalance),
       savingsRate: Number(savingsRate.toFixed(1)),
-      topCategories: Object.entries(byCategory)?.map(([name, cat]: any) => ({
-        name,
-        amount: cat.amount,
-        percent: cat.percentage,
-      })),
+      topCategories: Object.entries(byCategory).map(
+        ([name, cat]: [string, any]) => ({
+          name,
+          amount: cat.amount,
+          percent: cat.percentage,
+        })
+      ),
     },
     insights,
   };
@@ -242,7 +251,7 @@ async function generateInsightsAI({
   savingsRate: number;
   categories: Record<string, { amount: number; percentage: number }>;
   periodLabel: string;
-}) {
+}): Promise<string[]> {
   try {
     const prompt = reportInsightPrompt({
       totalIncome: convertToDollarUnit(totalIncome),
@@ -253,28 +262,83 @@ async function generateInsightsAI({
       periodLabel,
     });
 
-    const result = await genAI.models.generateContent({
-      model: genAIModel,
-      contents: [createUserContent([prompt])],
-      config: {
-        responseMimeType: "application/json",
-      },
-    });
+    const response = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${Env.GROQ_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "openai/gpt-oss-20b",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a personal finance insights assistant. Return only a valid JSON array containing exactly 3 short, useful and actionable financial insights. Every array item must be a string. Do not include markdown, code fences or additional text.",
+            },
+            {
+              role: "user",
+              content: `${prompt}\n\nReturn exactly 3 insights as a JSON array of strings.`,
+            },
+          ],
+          temperature: 0.3,
+        }),
+        signal: AbortSignal.timeout(30000),
+      }
+    );
 
-    const response = result.text;
-    const cleanedText = response?.replace(/```(?:json)?\n?/g, "").trim();
+    if (!response.ok) {
+      const errorBody = await response.text();
 
-    if (!cleanedText) return [];
+      console.error(
+        `Groq API error (${response.status}):`,
+        errorBody
+      );
+
+      return [];
+    }
+
+    const result = await response.json();
+
+    const content = result.choices?.[0]?.message?.content;
+
+    if (!content || typeof content !== "string") {
+      console.error("Groq returned an empty response.");
+      return [];
+    }
+
+    const cleanedText = content
+      .replace(/```(?:json)?/gi, "")
+      .replace(/```/g, "")
+      .trim();
 
     const data = JSON.parse(cleanedText);
-    return data;
+
+    if (
+      !Array.isArray(data) ||
+      data.length !== 3 ||
+      !data.every(
+        (item: unknown) =>
+          typeof item === "string" && item.trim().length > 0
+      )
+    ) {
+      console.error("Groq returned an invalid insights format.");
+      return [];
+    }
+
+    return data.map((item: string) => item.trim());
   } catch (error) {
+    console.error("Groq insight generation failed:", error);
     return [];
   }
 }
 
 function calculateSavingRate(totalIncome: number, totalExpenses: number) {
   if (totalIncome <= 0) return 0;
+
   const savingRate = ((totalIncome - totalExpenses) / totalIncome) * 100;
+
   return parseFloat(savingRate.toFixed(2));
 }
