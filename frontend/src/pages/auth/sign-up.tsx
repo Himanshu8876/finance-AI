@@ -3,11 +3,24 @@ import Logo from "@/components/logo/logo"
 import dashboardImg from "../../assets/images/dashboard_.png";
 import dashboardImgDark from "../../assets/images/dashboard_dark.png";
 import { useTheme } from "@/context/theme-provider";
+import Seo from "@/components/seo/Seo";
 
 
 const SignUp = () => {
   const { theme } = useTheme();
   return (
+    <>
+    <Seo
+      title="Create Your MyFinance Account"
+      description="Create a MyFinance account to track transactions, understand spending, schedule recurring payments, and generate AI-powered financial reports."
+      canonical="https://jocular-madeleine-de937f.netlify.app/sign-up"
+      ogTitle="Create Your MyFinance Account"
+      ogDescription="Create a MyFinance account to track transactions, understand spending, schedule recurring payments, and generate AI-powered financial reports."
+      ogUrl="https://jocular-madeleine-de937f.netlify.app/sign-up"
+      twitterTitle="Create Your MyFinance Account"
+      twitterDescription="Create a MyFinance account to track transactions, understand spending, schedule recurring payments, and generate AI-powered financial reports."
+      twitterUrl="https://jocular-madeleine-de937f.netlify.app/sign-up"
+    />
     <div className="grid min-h-svh lg:grid-cols-2">
       <div className="flex flex-col gap-4 p-6 md:p-10 md:pt-6">
         <div className="flex justify-center gap-2 md:justify-start">
@@ -44,6 +57,7 @@ const SignUp = () => {
         </div>
       </div>
     </div>
+    </>
   )
 }
 

@@ -1,0 +1,5 @@
+
+User-agent: *
+Allow: /
+
+Sitemap: https://jocular-madeleine-de937f.netlify.app/sitemap.xml

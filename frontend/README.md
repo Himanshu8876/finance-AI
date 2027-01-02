@@ -1,5 +1,29 @@
 # React + TypeScript + Vite
 
+## SEO limitations for this React SPA
+
+- This frontend is a client-side React SPA. The initial HTML from `index.html`
+  contains the base metadata, while route-specific metadata is updated by the
+  `Seo` component after React mounts.
+- JavaScript-only metadata updates can improve browser behavior and may be
+  processed by crawlers that execute JavaScript, but they do not guarantee
+  indexing. Crawlers that do not execute JavaScript may only see the static
+  metadata in `index.html`.
+- The project intentionally does not use SSR or a large prerendering framework.
+  For stronger server-rendered indexing of public routes, a future build-time
+  prerender or SSR solution would be required.
+- `public/robots.txt` and `public/sitemap.xml` are static Netlify assets.
+  The sitemap includes only the public sign-in and sign-up routes.
+- Authenticated dashboard, transaction, report, and settings routes use
+  `noindex, nofollow` in the browser DOM. They are also disallowed in
+  `robots.txt`.
+- No suitable social sharing image exists. `index.html` contains a documented
+  placeholder comment. Add a real 1200x630 branded image and then add
+  `og:image`/`twitter:image` tags before relying on social previews.
+- Netlify redirects explicitly serve existing React routes through
+  `index.html`. Unknown paths are served as static `404.html` with HTTP 404,
+  while React's catch-all route remains available for application routing.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

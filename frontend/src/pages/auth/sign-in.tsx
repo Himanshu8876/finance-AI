@@ -3,10 +3,23 @@ import Logo from "@/components/logo/logo";
 import dashboardImg from "../../assets/images/dashboard_.png";
 import dashboardImgDark from "../../assets/images/dashboard_dark.png";
 import { useTheme } from "@/context/theme-provider";
+import Seo from "@/components/seo/Seo";
 
 const SignIn = () => {
   const { theme } = useTheme();
   return (
+    <>
+    <Seo
+      title="MyFinance | Sign In"
+      description="Sign in to MyFinance to manage transactions, track spending, view reports, and use AI-powered financial insights."
+      canonical="https://jocular-madeleine-de937f.netlify.app/"
+      ogTitle="MyFinance | Sign In"
+      ogDescription="Sign in to MyFinance to manage transactions, track spending, view reports, and use AI-powered financial insights."
+      ogUrl="https://jocular-madeleine-de937f.netlify.app/"
+      twitterTitle="MyFinance | Sign In"
+      twitterDescription="Sign in to MyFinance to manage transactions, track spending, view reports, and use AI-powered financial insights."
+      twitterUrl="https://jocular-madeleine-de937f.netlify.app/"
+    />
     <div className="grid min-h-svh lg:grid-cols-2">
       <div className="flex flex-col gap-4 p-6 md:p-10 md:pt-6">
         <div className="flex justify-center gap-2 md:justify-start">
@@ -43,6 +56,7 @@ const SignIn = () => {
         </div>
       </div>
     </div>
+    </>
   );
 };
 
