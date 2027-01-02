@@ -105,7 +105,7 @@ const ImportTransactionModal = () => {
       <ImportIcon className="!w-5 !h-5" />
       Bulk Import
     </Button>
-  <DialogContent className="max-w-2xl min-h-[40vh]">
+  <DialogContent className="max-w-2xl min-h-[40vh] max-h-[calc(100vh-2rem)] overflow-y-auto">
     {renderStep()}
   </DialogContent>
 </Dialog>

@@ -117,12 +117,12 @@ const ColumnMappingStep = ({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="border rounded-md overflow-y-auto">
-        <Table>
+      <div className="border rounded-md overflow-y-auto max-w-full">
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead>CSV Column</TableHead>
-              <TableHead>Transaction Field</TableHead>
+              <TableHead className="w-1/2">CSV Column</TableHead>
+              <TableHead className="w-1/2">Transaction Field</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -131,16 +131,26 @@ const ColumnMappingStep = ({
                 key={column.id}
                 className={column.hasError ? "!bg-red-50" : ""}
               >
-                <TableCell className="pl-6">
-                  <div className="flex items-center gap-2">
-                    <FileSpreadsheet className="h-5 w-5 text-green-500" />
-                    <span>{column.name}</span>
+                <TableCell className="pl-3 sm:pl-6 whitespace-normal">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <FileSpreadsheet className="h-5 w-5 shrink-0 text-green-500" />
+                    <span
+                      className="min-w-0 break-words whitespace-normal"
+                      title={column.name}
+                    >
+                      {column.name}
+                    </span>
                   </div>
                 </TableCell>
-                <TableCell className="pl-8">
-                  <div className="flex w-full items-center gap-0">
-                    <HelpCircle className="h-5 w-5 mr-2 text-slate-400" />
-                    <div className="w-[200px]">
+                <TableCell className="pl-2 sm:pl-8 whitespace-normal">
+                  <div className="flex w-full min-w-0 items-center gap-0">
+                    <span
+                      className="mr-2 shrink-0"
+                      title="Select the transaction field this CSV column represents"
+                    >
+                      <HelpCircle className="h-5 w-5 text-slate-400" />
+                    </span>
+                    <div className="w-full min-w-0">
                       <Select
                         value={mappings[column.name] || ""}
                         onValueChange={(value) =>
@@ -148,13 +158,14 @@ const ColumnMappingStep = ({
                         }
                       >
                         <SelectTrigger
-                          className="border-none shadow-none focus:ring-0 pl-0"
-                          style={{
-                            width: "100%",
-                          }}
+                          className="w-full min-w-0 border-none shadow-none focus:ring-0 pl-0"
+                          title={
+                            mappings[column.name] ||
+                            "Select a transaction field"
+                          }
                         >
                           <SelectValue
-                            className="!text-muted-foreground w-full capitalize"
+                            className="!text-muted-foreground min-w-0 w-full capitalize"
                             placeholder="Select a field"
                           />
                         </SelectTrigger>
